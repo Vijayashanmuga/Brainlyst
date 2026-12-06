@@ -1,0 +1,155 @@
+
+@page "/tasks"
+@layout MainLayout
+@using Brainlyst.Blazor.Models
+@using Brainlyst.Blazor.Services
+
+@inject TaskService TaskService
+
+<PageTitle>Study Tasks - Brainlyst AI</PageTitle>
+
+<div class="tasks-container">
+
+    <h1>My Study Tasks 📚</h1>
+
+    <p>Organize your learning and complete tasks every day.</p>
+
+    <!-- Task Statistics -->
+
+    <div class="task-stats">
+
+        <div class="task-stat-card">
+            <h3>@tasks.Count</h3>
+            <p>Total Tasks</p>
+        </div>
+
+        <div class="task-stat-card">
+            <h3>@CompletedCount</h3>
+            <p>Completed</p>
+        </div>
+
+        <div class="task-stat-card">
+            <h3>@PendingCount</h3>
+            <p>Pending</p>
+        </div>
+
+    </div>
+
+    <!-- Create Task Form -->
+
+    <div class="task-form">
+
+        <h3>Create a New Task</h3>
+
+        <input type="text"
+               @bind="newTask.Title"
+               placeholder="Enter task title..." />
+
+        <textarea @bind="newTask.Description"
+                  placeholder="Enter task description...">
+        </textarea>
+
+        <button @onclick="AddTask">
+            Add Task
+        </button>
+
+    </div>
+
+    <!-- Display Tasks -->
+
+    <div class="task-list">
+
+        <h3>My Tasks</h3>
+
+        @if (tasks.Count == 0)
+        {
+            <p>No tasks added yet. Create your first task!</p>
+        }
+        else
+        {
+            @foreach (var task in tasks)
+            {
+                <div class="study-task-card">
+
+                    <div class="task-details">
+
+                        <h4 class="@(task.IsCompleted ? "task-completed" : "")">
+                            @task.Title
+                        </h4>
+
+                        <p>@task.Description</p>
+
+                        <span class="@(task.IsCompleted
+                            ? "completed-label"
+                            : "pending-label")">
+
+                            @(task.IsCompleted ? "Completed" : "Pending")
+
+                        </span>
+
+                    </div>
+
+                    <div class="task-actions">
+
+                        <button @onclick="() => ToggleTask(task.Id)">
+                            @(task.IsCompleted ? "Mark Pending" : "Complete")
+                        </button>
+
+                        <button class="delete-task-btn"
+                                @onclick="() => DeleteTask(task.Id)">
+                            Delete
+                        </button>
+
+                    </div>
+
+                </div>
+            }
+        }
+
+    </div>
+
+</div>
+
+@code {
+
+    private StudyTask newTask = new StudyTask();
+
+    private List<StudyTask> tasks = new List<StudyTask>();
+
+    private int CompletedCount =>
+        tasks.Count(t => t.IsCompleted);
+
+    private int PendingCount =>
+        tasks.Count(t => !t.IsCompleted);
+
+    protected override void OnInitialized()
+    {
+        tasks = TaskService.GetTasks();
+    }
+
+    private void AddTask()
+    {
+        if (!string.IsNullOrWhiteSpace(newTask.Title))
+        {
+            TaskService.AddTask(newTask);
+
+            newTask = new StudyTask();
+
+            tasks = TaskService.GetTasks();
+        }
+    }
+
+    private void ToggleTask(int id)
+    {
+        TaskService.ToggleTask(id);
+
+        tasks = TaskService.GetTasks();
+    }
+
+    private void DeleteTask(int id)
+    {
+        TaskService.DeleteTask(id);
+
+        tasks = TaskService.GetTasks();
+    }
+}

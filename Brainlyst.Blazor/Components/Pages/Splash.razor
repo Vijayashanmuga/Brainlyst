@@ -1,0 +1,35 @@
+
+@page "/"
+@layout AuthLayout
+@inject NavigationManager Navigation
+
+<PageTitle>Brainlyst AI</PageTitle>
+
+<div class="splash-container">
+    <div class="splash-content">
+
+        <div class="splash-logo">
+            <span>B</span>
+        </div>
+
+        <h1>Brainlyst</h1>
+
+        <p>Your AI-powered learning companion</p>
+
+        <div class="splash-loader"></div>
+
+        <small>Preparing your learning space...</small>
+
+    </div>
+</div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Task.Delay(2000);
+            Navigation.NavigateTo("/login");
+        }
+    }
+}

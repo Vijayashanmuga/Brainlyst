@@ -1,0 +1,148 @@
+
+@page "/progress"
+@layout MainLayout
+@using System.Linq
+@using Brainlyst.Blazor.Models
+@using Brainlyst.Blazor.Services
+
+@inject GoalService GoalService
+@inject TaskService TaskService
+
+<PageTitle>Learning Progress - Brainlyst AI</PageTitle>
+
+<div class="progress-container">
+
+    <h1>My Learning Progress 📊</h1>
+
+    <p>Track your learning journey and see how far you have come.</p>
+
+    <!-- Overall Statistics -->
+
+    <div class="progress-stats">
+
+        <div class="progress-stat-card">
+            <h3>Total Goals</h3>
+            <h2>@goals.Count</h2>
+        </div>
+
+        <div class="progress-stat-card">
+            <h3>Completed Goals</h3>
+            <h2>@CompletedGoalsCount</h2>
+        </div>
+
+        <div class="progress-stat-card">
+            <h3>Completed Tasks</h3>
+            <h2>@CompletedTasksCount</h2>
+        </div>
+
+        <div class="progress-stat-card">
+            <h3>Pending Tasks</h3>
+            <h2>@PendingTasksCount</h2>
+        </div>
+
+    </div>
+
+    <!-- Overall Goal Progress -->
+
+    <div class="progress-section">
+
+        <h2>Overall Goal Progress</h2>
+
+        <h3>@OverallGoalProgress%</h3>
+
+        <div class="progress-track">
+            <div class="progress-fill"
+                 style="width: @(OverallGoalProgress)%">
+            </div>
+        </div>
+
+        <p>Average progress across all your learning goals.</p>
+
+    </div>
+
+    <!-- Task Progress -->
+
+    <div class="progress-section">
+
+        <h2>Study Task Progress</h2>
+
+        <h3>@TaskProgressPercentage%</h3>
+
+        <div class="progress-track">
+            <div class="progress-fill"
+                 style="width: @(TaskProgressPercentage)%">
+            </div>
+        </div>
+
+        <p>@CompletedTasksCount out of @tasks.Count tasks completed.</p>
+
+    </div>
+
+    <!-- Individual Goal Progress -->
+
+    <div class="progress-section">
+
+        <h2>Individual Goal Progress</h2>
+
+        @if (goals.Count == 0)
+        {
+            <p>You haven't created any learning goals yet.</p>
+        }
+        else
+        {
+            @foreach (var goal in goals)
+            {
+                <div class="individual-progress">
+
+                    <div class="goal-progress-heading">
+                        <h4>@goal.Title</h4>
+                        <span>@goal.Progress%</span>
+                    </div>
+
+                    <div class="progress-track">
+                        <div class="progress-fill"
+                             style="width: @(goal.Progress)%">
+                        </div>
+                    </div>
+
+                    <p>@goal.Status</p>
+
+                </div>
+            }
+        }
+
+    </div>
+
+</div>
+
+@code {
+
+    private List<Goal> goals = new List<Goal>();
+
+    private List<StudyTask> tasks = new List<StudyTask>();
+
+    private int CompletedGoalsCount =>
+        goals.Count(g => g.Progress == 100);
+
+    private int CompletedTasksCount =>
+        tasks.Count(t => t.IsCompleted);
+
+    private int PendingTasksCount =>
+        tasks.Count(t => !t.IsCompleted);
+
+    private int OverallGoalProgress =>
+        goals.Count == 0
+            ? 0
+            : (int)goals.Average(g => g.Progress);
+
+    private int TaskProgressPercentage =>
+        tasks.Count == 0
+            ? 0
+            : (CompletedTasksCount * 100) / tasks.Count;
+
+    protected override void OnInitialized()
+    {
+        goals = GoalService.GetGoals();
+        tasks = TaskService.GetTasks();
+    }
+}

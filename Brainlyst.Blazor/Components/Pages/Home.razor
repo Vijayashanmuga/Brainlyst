@@ -1,0 +1,151 @@
+﻿
+@page "/dashboard"
+@layout MainLayout
+@using System.Linq
+@using Brainlyst.Blazor.Models
+@using Brainlyst.Blazor.Services
+
+@inject GoalService GoalService
+@inject TaskService TaskService
+
+<PageTitle>Brainlyst AI - Dashboard</PageTitle>
+
+<div class="dashboard">
+
+    <!-- Welcome Section -->
+
+    <div class="welcome-section">
+        <h1>Welcome back! 👋</h1>
+        <p>Ready to continue your learning journey?</p>
+    </div>
+
+    <!-- Statistics Section -->
+
+    <div class="stats-container">
+
+        <div class="stat-card">
+            <h3>Active Goals</h3>
+            <h2>@ActiveGoalsCount</h2>
+            <p>Your current learning goals</p>
+        </div>
+
+        <div class="stat-card">
+            <h3>Completed Tasks</h3>
+            <h2>@CompletedTaskCount</h2>
+            <p>Tasks completed so far</p>
+        </div>
+
+        <div class="stat-card">
+            <h3>Pending Tasks</h3>
+            <h2>@PendingTaskCount</h2>
+            <p>Tasks waiting to be completed</p>
+        </div>
+
+    </div>
+
+    <!-- Learning Progress -->
+
+    <div class="dashboard-section">
+
+        <h2>Learning Progress</h2>
+
+        <p>Overall Task Progress</p>
+
+        <div class="progress-bar">
+            <div class="progress-value"
+                 style="width: @(TaskProgressPercentage)%">
+            </div>
+        </div>
+
+        <p>@TaskProgressPercentage% completed</p>
+
+    </div>
+
+    <!-- Today's Tasks -->
+
+    <div class="dashboard-section">
+
+        <h2>My Study Tasks</h2>
+
+        @if (tasks.Count == 0)
+        {
+            <p>No study tasks available. Create your first task!</p>
+        }
+        else
+        {
+            @foreach (var task in tasks)
+            {
+                <div class="task-item">
+
+                    <label>
+                        <input type="checkbox"
+                               checked="@task.IsCompleted"
+                               @onchange="() => ToggleTask(task.Id)" />
+
+                        <span class="@(task.IsCompleted ? "task-completed" : "")">
+                            @task.Title
+                        </span>
+                    </label>
+
+                    <span class="task-status">
+                        @(task.IsCompleted ? "Completed" : "Pending")
+                    </span>
+
+                </div>
+            }
+        }
+
+        <p>
+            Completed: @CompletedTaskCount / @tasks.Count tasks
+        </p>
+
+    </div>
+
+    <!-- AI Assistant -->
+
+    <div class="ai-section">
+
+        <h2>🤖 AI Study Assistant</h2>
+
+        <p>Need help understanding a concept?</p>
+
+        <p>Ask Brainlyst AI and get personalized explanations.</p>
+
+        <button class="ai-button">
+            Explore AI Assistant
+        </button>
+
+    </div>
+
+</div>
+
+@code {
+
+    private List<StudyTask> tasks = new List<StudyTask>();
+
+    private int ActiveGoalsCount =>
+        GoalService.GetGoals().Count(g => g.Progress < 100);
+
+    private int CompletedTaskCount =>
+        tasks.Count(t => t.IsCompleted);
+
+    private int PendingTaskCount =>
+        tasks.Count(t => !t.IsCompleted);
+
+    private int TaskProgressPercentage =>
+        tasks.Count == 0
+            ? 0
+            : (CompletedTaskCount * 100) / tasks.Count;
+
+    protected override void OnInitialized()
+    {
+        tasks = TaskService.GetTasks();
+    }
+
+    private void ToggleTask(int id)
+    {
+        TaskService.ToggleTask(id);
+
+        tasks = TaskService.GetTasks();
+    }
+}

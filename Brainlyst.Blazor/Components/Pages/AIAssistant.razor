@@ -1,0 +1,524 @@
+
+@page "/ai-assistant"
+@layout MainLayout
+@using Brainlyst.Blazor.Services
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+@using Markdig
+
+@inject AIChatService AIChatService
+@inject IJSRuntime JS
+
+<PageTitle>AI Assistant - Brainlyst AI</PageTitle>
+
+<div class="ai-layout">
+
+    <!-- Conversation Sidebar -->
+    <aside class="conversation-sidebar">
+
+        <h3>💬 Brainlyst Chats</h3>
+
+        <button class="new-chat-button"
+                @onclick="ClearChat"
+                disabled="@isLoading">
+            + New Chat
+        </button>
+
+        <!-- Search Conversations -->
+        <div class="conversation-search">
+            <input type="text"
+                   placeholder="🔍 Search conversations..."
+                   @bind="searchText"
+                   @bind:event="oninput" />
+        </div>
+
+        <div class="conversation-list">
+
+            @foreach (var conversation in FilteredConversations)
+            {
+                <div class="conversation-item-row" @key="conversation.Id">
+
+                    @if (editingConversationId == conversation.Id)
+                    {
+                        <!-- Rename Mode -->
+
+                        <input class="rename-chat-input"
+                               @bind="editedTitle"
+                               @bind:event="oninput"
+                               @onkeydown="HandleRenameKeyDown"
+                               disabled="@isLoading" />
+
+                        <button class="rename-save-button"
+                                @onclick="() => SaveRename(conversation.Id)"
+                                disabled="@isLoading">
+                            Save
+                        </button>
+
+                        <button class="rename-cancel-button"
+                                @onclick="CancelRename"
+                                disabled="@isLoading">
+                            Cancel
+                        </button>
+                    }
+                    else
+                    {
+                        <!-- Normal Conversation Mode -->
+
+                        <button class="conversation-item @(currentConversationId == conversation.Id ? "active" : "")"
+                                @onclick="() => SelectConversation(conversation.Id)"
+                                disabled="@isLoading">
+
+                            @conversation.Title
+
+                        </button>
+
+                        <button class="rename-chat-button"
+                                title="Rename conversation"
+                                @onclick="() => StartRename(conversation)"
+                                disabled="@isLoading">
+                            ✏️
+                        </button>
+
+                        <button class="delete-chat-button"
+                                title="Delete conversation"
+                                @onclick="() => DeleteConversation(conversation.Id)"
+                                disabled="@isLoading">
+                            🗑️
+                        </button>
+                    }
+
+                </div>
+            }
+
+            @if (!FilteredConversations.Any())
+            {
+                <p>
+                    @(string.IsNullOrWhiteSpace(searchText)
+                        ? "No conversations yet."
+                        : "No matching conversations found.")
+                </p>
+            }
+
+        </div>
+
+    </aside>
+
+    <!-- Main Chat Area -->
+    <div class="ai-chat-container">
+
+        <div class="ai-chat-header">
+
+            <div>
+                <h1>🤖 Brainlyst AI Assistant</h1>
+                <p>Your personal AI learning companion.</p>
+            </div>
+
+        </div>
+
+        <div class="ai-chat-body">
+
+            @if (messages.Count == 0)
+            {
+                <div class="ai-welcome">
+                    <h2>Hello! 👋</h2>
+                    <p>
+                        I'm your AI learning assistant.
+                        Ask me anything about programming and technology.
+                    </p>
+                </div>
+            }
+
+            <div class="chat-messages">
+
+                @foreach (var message in messages)
+                {
+                    <div class="chat-message @(message.IsUser ? "user-message" : "ai-message")">
+
+                        <strong>
+                            @(message.IsUser ? "You" : "Brainlyst AI")
+                        </strong>
+
+                        <div class="markdown-content">
+                            @RenderMarkdown(message.Text)
+                        </div>
+
+                    </div>
+                }
+
+                @if (isLoading)
+                {
+                    <div class="chat-message ai-message">
+                        <strong>Brainlyst AI</strong>
+                        <p>Thinking... 🤔</p>
+                    </div>
+                }
+
+            </div>
+
+        </div>
+
+        <div class="ai-chat-input">
+
+            <input type="text"
+                   @bind="userMessage"
+                   @bind:event="oninput"
+                   @onkeydown="HandleKeyDown"
+                   placeholder="Ask your learning question..."
+                   disabled="@isLoading" />
+
+            <button @onclick="SendMessage"
+                    disabled="@(isLoading || string.IsNullOrWhiteSpace(userMessage))">
+                @(isLoading ? "Sending..." : "Send")
+            </button>
+
+        </div>
+
+        <p class="ai-chat-note">
+            Powered by Brainlyst.
+        </p>
+
+    </div>
+
+</div>
+
+@code {
+
+    private string userMessage = "";
+
+    // Search text
+    private string searchText = "";
+
+    private bool isLoading = false;
+
+    private int? currentConversationId;
+
+    // Rename conversation fields
+    private int? editingConversationId;
+    private string editedTitle = "";
+
+    // All saved conversations
+    private List<AIChatService.ConversationDto> conversations = new();
+
+    // Messages displayed in chat
+    private List<ChatMessage> messages = new();
+
+    // Filter conversations based on search text
+    private IEnumerable<AIChatService.ConversationDto> FilteredConversations =>
+        conversations.Where(c =>
+            c.Title.Contains(
+                searchText ?? "",
+                StringComparison.OrdinalIgnoreCase
+            )
+        );
+
+    // Markdown pipeline
+    private static readonly MarkdownPipeline Pipeline =
+        new MarkdownPipelineBuilder()
+            .UseAdvancedExtensions()
+            .DisableHtml()
+            .Build();
+
+    // Load conversations when page initializes
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadConversationsAsync();
+
+        if (conversations.Count > 0)
+        {
+            await SelectConversation(conversations[0].Id);
+        }
+    }
+
+    // Load all conversations from API
+    private async Task LoadConversationsAsync()
+    {
+        conversations = await AIChatService.GetConversationsAsync();
+    }
+
+    // Select an existing conversation
+    private async Task SelectConversation(int id)
+    {
+        if (isLoading)
+            return;
+
+        try
+        {
+            currentConversationId = id;
+
+            messages.Clear();
+
+            userMessage = "";
+
+            var savedMessages =
+                await AIChatService.GetMessagesAsync(id);
+
+            foreach (var message in savedMessages)
+            {
+                messages.Add(new ChatMessage
+                {
+                    Text = message.Content,
+                    IsUser = message.Role == "user"
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            messages.Clear();
+
+            messages.Add(new ChatMessage
+            {
+                Text = "Could not load conversation: " + ex.Message,
+                IsUser = false
+            });
+        }
+    }
+
+    // Render Markdown
+    private MarkupString RenderMarkdown(string text)
+    {
+        text = text.Replace("\\|", "|");
+
+        var html = Markdown.ToHtml(text, Pipeline);
+
+        return new MarkupString(html);
+    }
+
+    // Send a new message
+    private async Task SendMessage()
+    {
+        if (string.IsNullOrWhiteSpace(userMessage) || isLoading)
+            return;
+
+        string question = userMessage.Trim();
+
+        userMessage = "";
+
+        isLoading = true;
+
+        messages.Add(new ChatMessage
+        {
+            Text = question,
+            IsUser = true
+        });
+
+        try
+        {
+            // Create conversation if needed
+            if (currentConversationId == null)
+            {
+                string title = question.Length > 100
+                    ? question.Substring(0, 100)
+                    : question;
+
+                var conversation =
+                    await AIChatService.CreateConversationAsync(title);
+
+                if (conversation == null)
+                {
+                    throw new Exception("Could not create conversation.");
+                }
+
+                currentConversationId = conversation.Id;
+
+                await LoadConversationsAsync();
+            }
+
+            // Send question to API
+            var response = await AIChatService.SendMessageAsync(
+                currentConversationId.Value,
+                question
+            );
+
+            if (response == null)
+            {
+                throw new Exception("No response received.");
+            }
+
+            messages.Add(new ChatMessage
+            {
+                Text = response.AssistantMessage.Content,
+                IsUser = false
+            });
+        }
+        catch (Exception ex)
+        {
+            messages.Add(new ChatMessage
+            {
+                Text = "Sorry, something went wrong: " + ex.Message,
+                IsUser = false
+            });
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    // Enter key support for chat
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SendMessage();
+        }
+    }
+
+    // Start a new chat
+    private void ClearChat()
+    {
+        messages.Clear();
+
+        currentConversationId = null;
+
+        userMessage = "";
+
+        CancelRename();
+    }
+
+    // Start renaming a conversation
+    private void StartRename(AIChatService.ConversationDto conversation)
+    {
+        if (isLoading)
+            return;
+
+        editingConversationId = conversation.Id;
+
+        editedTitle = conversation.Title;
+    }
+
+    // Cancel rename
+    private void CancelRename()
+    {
+        editingConversationId = null;
+
+        editedTitle = "";
+    }
+
+    // Save renamed conversation
+    private async Task SaveRename(int id)
+    {
+        if (isLoading)
+            return;
+
+        string newTitle = editedTitle.Trim();
+
+        if (string.IsNullOrWhiteSpace(newTitle))
+            return;
+
+        if (newTitle.Length > 100)
+            return;
+
+        try
+        {
+            isLoading = true;
+
+            await AIChatService.RenameConversationAsync(id, newTitle);
+
+            var conversation = conversations
+                .FirstOrDefault(c => c.Id == id);
+
+            if (conversation != null)
+            {
+                conversation.Title = newTitle;
+            }
+
+            CancelRename();
+        }
+        catch (Exception ex)
+        {
+            messages.Add(new ChatMessage
+            {
+                Text = "Could not rename conversation: " + ex.Message,
+                IsUser = false
+            });
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    // Enter to save, Escape to cancel
+    private async Task HandleRenameKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && editingConversationId.HasValue)
+        {
+            await SaveRename(editingConversationId.Value);
+        }
+        else if (e.Key == "Escape")
+        {
+            CancelRename();
+        }
+    }
+
+    // Delete a conversation
+    private async Task DeleteConversation(int id)
+    {
+        if (isLoading)
+            return;
+
+        bool confirmed = await JS.InvokeAsync<bool>(
+            "confirm",
+            "Are you sure you want to delete this conversation?"
+        );
+
+        if (!confirmed)
+            return;
+
+        try
+        {
+            isLoading = true;
+
+            // Delete conversation through API
+            await AIChatService.DeleteConversationAsync(id);
+
+            // Remove from sidebar
+            conversations.RemoveAll(c => c.Id == id);
+
+            // Cancel rename if this conversation is being edited
+            if (editingConversationId == id)
+            {
+                CancelRename();
+            }
+
+            // If the deleted conversation was active
+            if (currentConversationId == id)
+            {
+                currentConversationId = null;
+
+                messages.Clear();
+
+                userMessage = "";
+
+                // Allow SelectConversation to run
+                isLoading = false;
+
+                // Open newest remaining conversation
+                if (conversations.Count > 0)
+                {
+                    await SelectConversation(conversations[0].Id);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            messages.Add(new ChatMessage
+            {
+                Text = "Could not delete conversation: " + ex.Message,
+                IsUser = false
+            });
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    // Chat message model
+    private class ChatMessage
+    {
+        public string Text { get; set; } = "";
+
+        public bool IsUser { get; set; }
+    }
+}

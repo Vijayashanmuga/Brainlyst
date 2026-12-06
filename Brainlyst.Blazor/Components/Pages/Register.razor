@@ -1,0 +1,89 @@
+
+@page "/register"
+@layout AuthLayout
+@using Brainlyst.Blazor.Services
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Register - Brainlyst</PageTitle>
+
+<div class="auth-container">
+    <div class="auth-card">
+
+        <h1>Brainlyst AI</h1>
+        <h2>Create your account</h2>
+        <p>Start your learning journey with AI.</p>
+
+        <EditForm Model="registerModel" OnValidSubmit="RegisterUser">
+            <DataAnnotationsValidator />
+
+            <div class="auth-field">
+                <label>Full Name</label>
+                <InputText @bind-Value="registerModel.FullName"
+                           placeholder="Enter your name" />
+            </div>
+
+            <div class="auth-field">
+                <label>Email</label>
+                <InputText @bind-Value="registerModel.Email"
+                           placeholder="Enter your email" />
+            </div>
+
+            <div class="auth-field">
+                <label>Password</label>
+                <InputText @bind-Value="registerModel.Password"
+                           type="password"
+                           placeholder="Create password" />
+            </div>
+
+            <button type="submit" disabled="@isLoading">
+                @(isLoading ? "Creating account..." : "Register")
+            </button>
+        </EditForm>
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <p class="auth-message">@message</p>
+        }
+
+        <p>
+            Already have an account?
+            <a href="/login">Login</a>
+        </p>
+
+    </div>
+</div>
+
+@code {
+    private RegisterRequest registerModel = new();
+    private bool isLoading;
+    private string message = "";
+
+    private async Task RegisterUser()
+    {
+        isLoading = true;
+        message = "";
+
+        try
+        {
+            var result = await AuthService.RegisterAsync(registerModel);
+
+            if (result == null)
+            {
+                message = "Registration failed. Check your details.";
+                return;
+            }
+
+            message = "Registration successful! Please login.";
+            registerModel = new RegisterRequest();
+        }
+        catch (Exception)
+        {
+            message = "Unable to connect to the API.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

@@ -1,0 +1,370 @@
+
+@page "/document-assistant"
+@layout MainLayout
+
+@using System.Net.Http.Json
+@using System.Net.Http.Headers
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
+@using Markdig
+
+@inject IHttpClientFactory HttpClientFactory
+@inject IJSRuntime JS
+
+<PageTitle>AI Document Assistant - Brainlyst</PageTitle>
+
+<div class="document-page">
+
+    <div class="document-header">
+        <div>
+            <span class="document-tag">AI POWERED LEARNING</span>
+            <h1>AI Document Assistant</h1>
+            <p>Turn your documents into smart study notes in seconds.</p>
+        </div>
+
+        <div class="header-icon">
+            <span>✦</span>
+        </div>
+    </div>
+
+    <div class="document-main">
+
+        <div class="upload-card">
+
+            <div class="section-heading">
+                <div class="section-icon">📄</div>
+                <div>
+                    <h3>Upload your document</h3>
+                    <p>Choose a PDF or image to get started.</p>
+                </div>
+            </div>
+
+            <label class="upload-area" for="documentFile">
+                <div class="upload-icon">☁️</div>
+                <h3>Choose a file to upload</h3>
+                <p>Click here to browse your device</p>
+                <span class="supported-files">
+                    PDF · PNG · JPG · JPEG · Maximum 10 MB
+                </span>
+
+                <InputFile id="documentFile"
+                           OnChange="HandleFileUpload"
+                           accept=".pdf,.png,.jpg,.jpeg"
+                           disabled="@isBusy" />
+            </label>
+
+            @if (selectedFile != null)
+            {
+                <div class="selected-file">
+                    <div class="file-icon">📑</div>
+                    <div class="file-details">
+                        <strong>@fileName</strong>
+                        <span>@FormatFileSize(selectedFile.Size)</span>
+                    </div>
+                    <span class="file-status">✓ Ready</span>
+                </div>
+            }
+
+            <button class="generate-button"
+                    @onclick="GenerateNotes"
+                    disabled="@(selectedFile == null || isBusy)">
+
+                @if (isBusy)
+                {
+                    <span class="spinner"></span>
+                    <span>Generating your notes...</span>
+                }
+                else
+                {
+                    <span>✦</span>
+                    <span>Generate AI Notes</span>
+                }
+
+            </button>
+
+            @if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                <div class="error-message">
+                    ⚠️ @errorMessage
+                </div>
+            }
+
+        </div>
+
+        <div class="features-row">
+
+            <div class="feature-item">
+                <span>📝</span>
+                <div>
+                    <strong>Smart Summary</strong>
+                    <p>Understand documents quickly.</p>
+                </div>
+            </div>
+
+            <div class="feature-item">
+                <span>💡</span>
+                <div>
+                    <strong>Key Concepts</strong>
+                    <p>Find important information.</p>
+                </div>
+            </div>
+
+            <div class="feature-item">
+                <span>🎯</span>
+                <div>
+                    <strong>Revision Questions</strong>
+                    <p>Prepare for your exams.</p>
+                </div>
+            </div>
+
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(notes))
+        {
+            <div class="notes-card">
+
+                <div class="notes-header">
+                    <div>
+                        <span class="document-tag">AI GENERATED CONTENT</span>
+                        <h2>Your Study Notes</h2>
+                        <p>Generated from @fileName</p>
+                    </div>
+
+                    <span class="notes-icon">✦</span>
+                </div>
+
+                <div class="notes-content">
+                    @((MarkupString)RenderMarkdown(notes))
+                </div>
+
+                <button class="download-button"
+                        @onclick="DownloadNotesPdf"
+                        disabled="@isDownloading">
+
+                    @if (isDownloading)
+                    {
+                        <span class="spinner"></span>
+                        <span>Preparing PDF...</span>
+                    }
+                    else
+                    {
+                        <span>⬇</span>
+                        <span>Download Study Notes PDF</span>
+                    }
+
+                </button>
+
+            </div>
+        }
+
+    </div>
+</div>
+
+@code {
+    private const string ApiBaseUrl = "http://localhost:5201/";
+
+    private IBrowserFile? selectedFile;
+
+    private string fileName = "No file selected";
+    private string notes = "";
+    private string errorMessage = "";
+
+    private bool isBusy;
+    private bool isDownloading;
+
+    // JavaScript module reference
+    private IJSObjectReference? downloadModule;
+
+    // Handle file selection
+    private void HandleFileUpload(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.File;
+        fileName = selectedFile.Name;
+
+        notes = "";
+        errorMessage = "";
+    }
+
+    // Upload document and generate AI notes
+    private async Task GenerateNotes()
+    {
+        if (selectedFile == null)
+            return;
+
+        isBusy = true;
+        errorMessage = "";
+        notes = "";
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient();
+
+            using var form = new MultipartFormDataContent();
+
+            await using var fileStream =
+                selectedFile.OpenReadStream(10 * 1024 * 1024);
+
+            using var fileContent = new StreamContent(fileStream);
+
+            fileContent.Headers.ContentType =
+                new MediaTypeHeaderValue(
+                    selectedFile.ContentType ?? "application/octet-stream"
+                );
+
+            form.Add(fileContent, "file", selectedFile.Name);
+
+            var uploadResponse = await client.PostAsync(
+                ApiBaseUrl + "api/documents/upload",
+                form
+            );
+
+            if (!uploadResponse.IsSuccessStatusCode)
+            {
+                errorMessage = await GetErrorMessage(uploadResponse);
+                return;
+            }
+
+            var uploadResult =
+                await uploadResponse.Content.ReadFromJsonAsync<UploadResponse>();
+
+            if (uploadResult == null ||
+                string.IsNullOrWhiteSpace(uploadResult.FileId))
+            {
+                errorMessage = "File upload response was invalid.";
+                return;
+            }
+
+            var notesResponse = await client.PostAsync(
+                ApiBaseUrl +
+                $"api/documents/{uploadResult.FileId}/generate-notes",
+                null
+            );
+
+            if (!notesResponse.IsSuccessStatusCode)
+            {
+                errorMessage = await GetErrorMessage(notesResponse);
+                return;
+            }
+
+            var result =
+                await notesResponse.Content.ReadFromJsonAsync<NotesResponse>();
+
+            notes = result?.Notes ?? "No notes were generated.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error: " + ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    // Download generated notes as PDF
+    private async Task DownloadNotesPdf()
+    {
+        if (string.IsNullOrWhiteSpace(notes))
+            return;
+
+        isDownloading = true;
+        errorMessage = "";
+
+        try
+        {
+            var client = HttpClientFactory.CreateClient();
+
+            var response = await client.PostAsJsonAsync(
+                ApiBaseUrl + "api/documents/download-pdf",
+                new
+                {
+                    Notes = notes
+                }
+            );
+
+            if (!response.IsSuccessStatusCode)
+            {
+                errorMessage = await GetErrorMessage(response);
+                return;
+            }
+
+            var pdfBytes =
+                await response.Content.ReadAsByteArrayAsync();
+
+            var base64 = Convert.ToBase64String(pdfBytes);
+
+            // Import JavaScript module
+            downloadModule ??= await JS.InvokeAsync<IJSObjectReference>(
+                "import",
+                "./js/download.js"
+            );
+
+            // Call JavaScript module function
+            await downloadModule.InvokeVoidAsync(
+                "downloadFileFromBase64",
+                "Brainlyst-Study-Notes.pdf",
+                "application/pdf",
+                base64
+            );
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "PDF download failed: " + ex.Message;
+        }
+        finally
+        {
+            isDownloading = false;
+        }
+    }
+
+    // Read API error message
+    private async Task<string> GetErrorMessage(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+
+            if (json.RootElement.TryGetProperty("message", out var message))
+                return message.GetString() ?? "Something went wrong.";
+        }
+        catch
+        {
+        }
+
+        return $"Request failed: {(int)response.StatusCode} {response.ReasonPhrase}.";
+    }
+
+    // Format file size
+    private string FormatFileSize(long size)
+    {
+        return size >= 1024 * 1024
+            ? $"{size / (1024.0 * 1024.0):0.##} MB"
+            : $"{size / 1024.0:0.##} KB";
+    }
+
+    // Convert Markdown to HTML
+    private string RenderMarkdown(string content)
+    {
+        var pipeline = new MarkdownPipelineBuilder()
+            .UseAdvancedExtensions()
+            .DisableHtml()
+            .Build();
+
+        return Markdown.ToHtml(content, pipeline);
+    }
+
+    // Upload API response
+    private class UploadResponse
+    {
+        public string FileId { get; set; } = "";
+    }
+
+    // AI notes API response
+    private class NotesResponse
+    {
+        public string Notes { get; set; } = "";
+    }
+}

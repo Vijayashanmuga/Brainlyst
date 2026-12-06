@@ -1,0 +1,45 @@
+
+@baseUrl = http://localhost:5201
+
+### 1. Get all conversations
+GET {{baseUrl}}/api/conversations
+Accept: application/json
+
+###
+### Get messages from conversation ID 1
+GET {{baseUrl}}/api/conversations/1/messages
+Accept: application/json
+
+###
+
+### 2. Create a new conversation
+POST {{baseUrl}}/api/conversations
+Content-Type: application/json
+
+{
+    "title": "Learning C#"
+}
+
+###
+
+### 3. Send a message to conversation ID 1
+POST {{baseUrl}}/api/conversations/1/messages
+Content-Type: application/json
+
+{
+    "content": "What is C#? Explain it with a simple example."
+}
+
+###
+
+### Delete a conversation
+DELETE {{baseUrl}}/api/conversations/1
+Accept: application/json
+
+### Rename a conversation
+PUT {{baseUrl}}/api/conversations/1
+Content-Type: application/json
+
+{
+    "title": "Learning ASP.NET Core"
+}

@@ -1,0 +1,84 @@
+
+
+@page "/login"
+@layout AuthLayout
+@using Brainlyst.Blazor.Services
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Login - Brainlyst AI</PageTitle>
+
+<div class="auth-container">
+    <div class="auth-card">
+
+        <h1>Brainlyst AI</h1>
+        <h2>Welcome Back!</h2>
+        <p>Login to continue your learning journey.</p>
+
+        <EditForm Model="loginModel" OnValidSubmit="LoginUser">
+
+            <div class="auth-field">
+                <label>Email</label>
+                <InputText @bind-Value="loginModel.Email"
+                           placeholder="Enter your email" />
+            </div>
+
+            <div class="auth-field">
+                <label>Password</label>
+                <InputText @bind-Value="loginModel.Password"
+                           type="password"
+                           placeholder="Enter your password" />
+            </div>
+
+            <button type="submit" disabled="@isLoading">
+                @(isLoading ? "Logging in..." : "Login")
+            </button>
+
+        </EditForm>
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <p class="auth-message">@message</p>
+        }
+
+        <p>
+            Don't have an account?
+            <a href="/register">Create Account</a>
+        </p>
+
+    </div>
+</div>
+
+@code {
+    private LoginRequest loginModel = new();
+    private bool isLoading;
+    private string message = "";
+
+    private async Task LoginUser()
+    {
+        isLoading = true;
+        message = "";
+
+        try
+        {
+            var result = await AuthService.LoginAsync(loginModel);
+
+            if (result == null)
+            {
+                message = "Invalid email or password.";
+                return;
+            }
+
+            // For now, navigate after successful login.
+            Navigation.NavigateTo("/dashboard");
+        }
+        catch (Exception)
+        {
+            message = "Unable to connect to the API.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

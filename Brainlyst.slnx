@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Brainlyst.API/Brainlyst.API.csproj" />
+  <Project Path="Brainlyst.Blazor/Brainlyst.Blazor.csproj" />
+</Solution>

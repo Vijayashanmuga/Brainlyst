@@ -1,0 +1,20 @@
+
+# Build files
+**/bin/
+**/obj/
+.vs/
+.vscode/
+
+# User-specific files
+*.user
+*.suo
+
+# Local secrets
+**/appsettings.Development.json
+**/secrets.json
+
+# Uploaded documents
+**/App_Data/Uploads/
+
+# Logs
+*.log

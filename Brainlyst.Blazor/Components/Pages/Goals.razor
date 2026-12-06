@@ -1,0 +1,151 @@
+
+@page "/goals"
+@layout MainLayout
+@using System.Linq
+@using Brainlyst.Blazor.Models
+@using Brainlyst.Blazor.Services
+
+@inject GoalService GoalService
+
+<PageTitle>Learning Goals - Brainlyst AI</PageTitle>
+
+<div class="goals-container">
+
+    <h1>My Learning Goals 🎯</h1>
+
+    <p>Set your goals and keep improving every day.</p>
+
+    <!-- Create Goal Form -->
+
+    <div class="goal-form">
+
+        <h3>Create a New Goal</h3>
+
+        <input type="text"
+               @bind="newGoal.Title"
+               placeholder="Enter goal title..." />
+
+        <textarea @bind="newGoal.Description"
+                  placeholder="Enter goal description...">
+        </textarea>
+
+        <input type="number"
+               @bind="newGoal.TargetDays"
+               placeholder="Target days" />
+
+        <button @onclick="AddGoal">
+            Add Goal
+        </button>
+
+    </div>
+
+    <!-- Display Goals -->
+
+    <div class="goal-list">
+
+        <h3>My Goals</h3>
+
+        @if (goals.Count == 0)
+        {
+            <p>No goals added yet. Create your first goal!</p>
+        }
+        else
+        {
+            @foreach (var goal in goals)
+            {
+                <div class="goal-card">
+
+                    <h3>@goal.Title</h3>
+
+                    <p>@goal.Description</p>
+
+                    <p>Target: @goal.TargetDays days</p>
+
+                    <p>Progress: @goal.Progress%</p>
+
+                    <!-- Goal Status -->
+
+                    <span class="goal-status @(goal.Progress == 0 ? "status-not-started" :
+                                                goal.Progress == 100 ? "status-completed" :
+                                                "status-in-progress")">
+                        @goal.Status
+                    </span>
+
+                    <!-- Progress Bar -->
+
+                    <div class="progress-bar">
+                        <div class="progress-value"
+                             style="width: @(goal.Progress)%">
+                        </div>
+                    </div>
+
+                    <!-- Action Buttons -->
+
+                    <button @onclick="() => IncreaseProgress(goal.Id)">
+                        Update Progress
+                    </button>
+
+                    <button @onclick="() => DeleteGoal(goal.Id)">
+                        Delete
+                    </button>
+
+                </div>
+            }
+        }
+
+    </div>
+
+</div>
+
+@code {
+
+    private Goal newGoal = new Goal();
+
+    private List<Goal> goals = new List<Goal>();
+
+    protected override void OnInitialized()
+    {
+        goals = GoalService.GetGoals();
+    }
+
+    // Add a new goal
+
+    private void AddGoal()
+    {
+        if (!string.IsNullOrWhiteSpace(newGoal.Title)
+            && newGoal.TargetDays > 0)
+        {
+            GoalService.AddGoal(newGoal);
+
+            newGoal = new Goal();
+
+            goals = GoalService.GetGoals();
+        }
+    }
+
+    // Delete a goal
+
+    private void DeleteGoal(int id)
+    {
+        GoalService.DeleteGoal(id);
+
+        goals = GoalService.GetGoals();
+    }
+
+    // Increase goal progress
+
+    private void IncreaseProgress(int id)
+    {
+        var goal = goals.FirstOrDefault(g => g.Id == id);
+
+        if (goal != null && goal.Progress < 100)
+        {
+            goal.Progress += 10;
+
+            if (goal.Progress > 100)
+            {
+                goal.Progress = 100;
+            }
+        }
+    }
+}
